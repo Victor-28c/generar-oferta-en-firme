@@ -158,7 +158,7 @@ def calcular_cuenta(c: Cuenta, cv: float, descuento: float, generacion: float,
 
     # ---------- Restricciones que piden revisión ----------
     if promedio < CONSUMO_MINIMO_KWH:
-        alertas.append(pre + f"consumo promedio de {num(promedio)} kWh/mes, menor a {num(CONSUMO_MINIMO_KWH)} (RN-011): por debajo no se cotiza.")
+        alertas.append(pre + f"consumo promedio de {num(promedio)} kWh/mes, menor a {num(CONSUMO_MINIMO_KWH)} (RN-011): el asesor decide si se cotiza.")
     if mes_bajo < UMBRAL_MES_ATIPICO * promedio:
         alertas.append(pre + "mes atípico: el mes más bajo es menos del 60 % del promedio. Revisar si fue puntual o es temporada.")
     if c.estrato in (1, 2, 3):
@@ -229,7 +229,9 @@ def calcular(e: Entradas) -> tuple[list[str], list[str], Resultados | None]:
     if e.generacion_planta:
         r.pde_total = sum(x.pde for x in r.cuentas)
         if r.pde_total > 1:
-            return [f"Las cuentas suman un PDE de {porc(r.pde_total)}: piden más energía de la que genera la planta "
-                    "(todos los PDE de la comunidad deben sumar 100 %)."], alertas, None
+            # No bloquea: el asesor decide (por ejemplo, repartir sus cuentas entre dos comunidades).
+            # En una sola comunidad no cabe: todos los PDE de la comunidad deben sumar 100 % (Art. 19).
+            alertas.append(f"La suma de los PDE asignados a este cliente da más de 100 % ({porc(r.pde_total)}). "
+                           "En una sola comunidad no cabe: decide, por ejemplo, repartir sus cuentas entre dos comunidades.")
 
     return bloqueos, alertas, r
