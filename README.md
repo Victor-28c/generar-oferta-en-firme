@@ -30,6 +30,19 @@ Es una sola oferta que cambia según tres cosas:
 - Sección 7: si la planta se atrasa, el cliente puede **esperar hasta 3 meses** con las mismas condiciones o
   **desistir sin costo**.
 
+## Diseño del PDF (v4, tomado del Figma "Design-WEWIN")
+
+- Tamaño **carta**, como el Figma. Marca **We Club**: logo, franja de 3 colores arriba (verde noche `#052C16`,
+  verde `#4CAE4F`, lima `#DCE773`), letra **Inter** (y ABeeZee para el logo).
+- Página 1 **oscura**: saludo con el nombre del cliente, 3 cifras (energía asignada, precio, ahorro al año),
+  recuadro lima con la fecha para responder, tarjeta de la oferta y tarjeta del asesor.
+- Páginas claras con tarjetas redondeadas para las secciones 1 a 7. En la 5, tarjeta oscura con el ahorro y
+  "Cómo se calcula" paso a paso (precio + Cv = total; lo que pagas hoy − total = ahorro por kWh).
+- Última página **oscura**: sección 8 con los 5 pasos, aceptar o rechazar, canales y asesor.
+- El contenido es el mismo de la v3; solo cambió el diseño. No se copiaron del Figma frases que la oferta no
+  puede prometer todavía (por ejemplo "medidor inteligente sin costo" o cifras de MW y proyectos).
+- La carpeta `fuentes/` tiene las letras (licencia libre OFL). Si no se sube, el PDF sale igual con Helvetica.
+
 ## Los cálculos (por cada cuenta)
 
 1. Mes más bajo = el menor de los 12 meses de esa cuenta.
@@ -69,7 +82,8 @@ se calcula la propuesta inicial.
 |---|---|
 | `app.py` | La pantalla: pestañas para llenar los datos, cálculos, botón para generar el PDF |
 | `calculos.py` | Las cuentas y las revisiones (no dibuja nada) |
-| `pdf_oferta.py` | Dibuja el PDF con ReportLab (no hace cuentas) |
+| `pdf_oferta.py` | Dibuja el PDF con ReportLab (no hace cuentas), con el diseño We Club |
+| `fuentes/` | Letras Inter y ABeeZee (.ttf) que usa el PDF, con su licencia |
 | `formato.py` | Números y fechas en formato colombiano |
 | `requirements.txt` | Librerías: `streamlit`, `reportlab` |
 | `.streamlit/config.toml` | Colores verdes de la app (tiene que estar dentro de la carpeta `.streamlit`) |
