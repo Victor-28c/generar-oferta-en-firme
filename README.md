@@ -49,11 +49,13 @@ dice "desde $X".
 ## Revisiones
 
 **No deja calcular** si a una cuenta le faltan meses o el CU, si falta el Cv, si el Cv no es menor
-que el CU, si con ese precio el usuario no ahorra, o si las cuentas suman un PDE mayor a 100 %.
+que el CU, o si con ese precio el usuario no ahorra.
 
 **Avisa** (se puede generar igual), por cuenta: consumo promedio menor a 4.500 kWh/mes (RN-011);
 mes más bajo menor al 60 % del promedio; residencial estrato 1, 2 o 3 (subsidio); precio bajo el
-piso del vehículo ($641,61/kWh); ahorro por kWh menor al 10 %; cuenta con tope de 9,9 %.
+piso del vehículo ($641,61/kWh); ahorro por kWh menor al 10 %; cuenta con tope de 9,9 %. Y por
+cliente: si la suma de los PDE de sus cuentas da más de 100 % (no cabe en una sola comunidad; el asesor
+decide, por ejemplo, repartir sus cuentas entre dos comunidades). En todos los avisos decide el asesor.
 
 ## Nota: valores que el asesor podrá editar
 
