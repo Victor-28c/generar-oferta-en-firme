@@ -12,6 +12,7 @@ suman los totales del cliente.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from formato import num, pesos, porc
@@ -25,12 +26,17 @@ TASA_CONTRIBUCION = 0.20    # contribución de solidaridad (comerciales, industr
 PDE_MAXIMO = 0.099          # la norma pide < 10 % por usuario (Art. 20 num. 1, Res. CREG 101 072 de 2025); cada cuenta es un usuario
 CONSUMO_MINIMO_KWH = 4_500  # por debajo de esto no se cotiza (RN-011)
 UMBRAL_MES_ATIPICO = 0.60   # mes más bajo < 60 % del promedio -> revisar si fue puntual
-AHORRO_MINIMO = 0.10        # ahorro mínimo aceptable por kWh para el usuario
-PISO_PRECIO = 641.61        # $/kWh: precio de la comunidad con el que el vehículo gana el mínimo (Excel)
+
+# ---------- LÍMITES DEL PRECIO POR kWh DE LA COMUNIDAD ----------
+# El asesor puede mover el precio (hoy, con el descuento), pero solo entre el mínimo y el máximo.
+# Si el precio de alguna cuenta queda por fuera, NO se puede generar la oferta.
+PISO_PRECIO = 641.61        # $/kWh: precio MÍNIMO de la comunidad. SOLO LO PUEDE EDITAR ALGUIEN CON ACCESO AUTORIZADO.
+AHORRO_MINIMO = 0.10        # el cliente ahorra al menos el 10 % de lo que paga hoy por kWh: fija el precio MÁXIMO
+                            # de cada cuenta. SOLO LO PUEDE EDITAR ALGUIEN CON ACCESO AUTORIZADO.
 
 # NOTA: algunos valores de la oferta (por ejemplo el descuento y el precio por kWh)
-# los podrá editar el asesor comercial en el CRM antes de enviar la oferta al cliente.
-# Eso no se hace en esta app: aquí se calcula la propuesta inicial.
+# los podrá editar el asesor comercial en el CRM antes de enviar la oferta al cliente,
+# siempre dentro de los límites de arriba. Eso no se hace en esta app: aquí se calcula la propuesta inicial.
 
 
 @dataclass
@@ -72,6 +78,8 @@ class ResultadoCuenta:
     cobertura_promedio: float
     contribucion: float
     precio_ce: float
+    precio_minimo: float           # límites del precio de esta cuenta (ver PISO_PRECIO y AHORRO_MINIMO)
+    precio_maximo: float
     total_kwh: float
     paga_hoy_kwh: float
     ahorro_kwh: float
@@ -100,6 +108,43 @@ def _nombre(i: int, c: Cuenta, varias: bool) -> str:
     if not varias:
         return ""
     return f"Cuenta {i + 1}" + (f" (NIU {c.niu})" if c.niu else "")
+
+
+def rango_precio(c: Cuenta, cv: float) -> tuple[float, float]:
+    """Precio mínimo y máximo por kWh que se le puede poner a esta cuenta.
+
+    Mínimo: PISO_PRECIO (el mismo para todas las cuentas).
+    Máximo: el precio con el que el cliente todavía ahorra AHORRO_MINIMO (10 %) de lo que paga hoy:
+            (precio + Cv) <= lo que paga hoy × (1 − 10 %)  ->  precio <= CU × (1 + contribución) × 0,90 − Cv.
+    Depende del CU de la cuenta (sale de su factura) y de si paga contribución."""
+    contribucion = TASA_CONTRIBUCION if c.paga_contribucion else 0.0
+    paga_hoy = c.cu * (1 + contribucion)
+    return PISO_PRECIO, paga_hoy * (1 - AHORRO_MINIMO) - cv
+
+
+def _descuento_de(precio: float, cu: float, cv: float) -> float:
+    """Descuento sobre el CU que da ese precio: precio = CU × (1 − d) − Cv  ->  d = 1 − (precio + Cv) ÷ CU."""
+    return 1 - (precio + cv) / cu
+
+
+def _revisar_precio(c: Cuenta, cv: float, precio: float, pre: str) -> str | None:
+    """Bloqueo si el precio de la cuenta queda por fuera de los límites. None si está bien."""
+    minimo, maximo = rango_precio(c, cv)
+    if round(maximo, 2) < round(minimo, 2):
+        return (pre + f"con el CU de esta cuenta no hay precio posible: para que el cliente ahorre el "
+                f"{porc(AHORRO_MINIMO, 0)}, el precio tendría que ser como máximo {pesos(maximo, 2)}/kWh, "
+                f"menos que el mínimo de {pesos(minimo, 2)}/kWh. No se puede generar la oferta.")
+    if round(minimo, 2) <= round(precio, 2) <= round(maximo, 2):
+        return None
+    # rango en descuento (redondeado hacia adentro, para que el asesor no se pase al escribirlo)
+    d_min = max(0.0, math.ceil(_descuento_de(maximo, c.cu, cv) * 1000) / 1000)
+    d_max = math.floor(_descuento_de(minimo, c.cu, cv) * 1000) / 1000
+    rango = (f"Tiene que estar entre {pesos(minimo, 2)} y {pesos(maximo, 2)} por kWh "
+             f"(descuento entre {porc(d_min)} y {porc(d_max)}). No se puede generar la oferta.")
+    if precio < minimo:
+        return pre + f"el precio de la comunidad ({pesos(precio, 2)}/kWh) es menor que el mínimo. " + rango
+    return (pre + f"el precio de la comunidad ({pesos(precio, 2)}/kWh) es mayor que el máximo: el cliente "
+            f"ahorraría menos del {porc(AHORRO_MINIMO, 0)}. " + rango)
 
 
 def calcular_cuenta(c: Cuenta, cv: float, descuento: float, generacion: float,
@@ -152,9 +197,13 @@ def calcular_cuenta(c: Cuenta, cv: float, descuento: float, generacion: float,
     ahorro_mes = energia * ahorro_kwh
     ahorro_anio = ahorro_mes * 12
 
-    if ahorro_kwh <= 0:
-        bloqueos.append(pre + "con ese precio el usuario no ahorra: paga lo mismo o más que hoy.")
+    # ---------- Límites del precio: por fuera, no se puede generar la oferta ----------
+    # (también cubre los casos en que el cliente no ahorraría nada o el precio saldría negativo)
+    fuera = _revisar_precio(c, cv, precio_ce, pre)
+    if fuera:
+        bloqueos.append(fuera)
         return bloqueos, alertas, None
+    precio_minimo, precio_maximo = rango_precio(c, cv)
 
     # ---------- Restricciones que piden revisión ----------
     if promedio < CONSUMO_MINIMO_KWH:
@@ -163,10 +212,6 @@ def calcular_cuenta(c: Cuenta, cv: float, descuento: float, generacion: float,
         alertas.append(pre + "mes atípico: el mes más bajo es menos del 60 % del promedio. Revisar si fue puntual o es temporada.")
     if c.estrato in (1, 2, 3):
         alertas.append(pre + "estratos 1, 2 y 3 tienen subsidio: hoy pagan menos que el CU y el ahorro calculado queda inflado.")
-    if precio_ce < PISO_PRECIO:
-        alertas.append(pre + f"el precio de la comunidad ({pesos(precio_ce, 2)}) queda bajo el piso del vehículo ({pesos(PISO_PRECIO, 2)}).")
-    if ahorro_pct_kwh < AHORRO_MINIMO:
-        alertas.append(pre + f"el usuario ahorra solo {porc(ahorro_pct_kwh)} por kWh; el mínimo aceptable es {porc(AHORRO_MINIMO, 0)}.")
     if con_tope:
         alertas.append(pre + f"el 80 % del mes más bajo ({num(energia_80)} kWh) daría un PDE de {porc(energia_80 / generacion, 2)}. "
                        f"Se asigna el tope de {porc(PDE_MAXIMO)} de la planta: {num(energia)} kWh/mes (menos del 80 %).")
@@ -182,6 +227,8 @@ def calcular_cuenta(c: Cuenta, cv: float, descuento: float, generacion: float,
         cobertura_promedio=energia / promedio,
         contribucion=contribucion,
         precio_ce=precio_ce,
+        precio_minimo=precio_minimo,
+        precio_maximo=precio_maximo,
         total_kwh=total_kwh,
         paga_hoy_kwh=paga_hoy_kwh,
         ahorro_kwh=ahorro_kwh,
@@ -190,6 +237,23 @@ def calcular_cuenta(c: Cuenta, cv: float, descuento: float, generacion: float,
         ahorro_anio=ahorro_anio,
         pde=pde,
     )
+
+
+def bloqueos_de_precio(e: Entradas) -> list[str]:
+    """Solo las revisiones del precio mínimo y máximo, cuenta por cuenta.
+    Si devuelve algo, la app NO deja generar la oferta (ni siquiera con [corchetes])."""
+    if e.cv is None or e.cv < 0 or not 0 <= e.descuento < 1:
+        return []
+    varias = len(e.cuentas) > 1
+    salida = []
+    for i, c in enumerate(e.cuentas):
+        if not c.cu or c.cu <= 0 or e.cv >= c.cu:
+            continue   # faltan datos: eso ya lo avisa calcular()
+        precio = c.cu * (1 - e.descuento) - e.cv
+        fuera = _revisar_precio(c, e.cv, precio, f"{_nombre(i, c, varias)}: " if varias else "")
+        if fuera:
+            salida.append(fuera)
+    return salida
 
 
 def calcular(e: Entradas) -> tuple[list[str], list[str], Resultados | None]:
