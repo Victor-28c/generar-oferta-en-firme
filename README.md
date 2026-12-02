@@ -1,4 +1,4 @@
-# Generador de la oferta en firme
+ # Generador de la oferta en firme
 
 App de Streamlit que pide a mano los datos de la oferta en firme, muestra los cálculos y
 las alertas, y con un botón genera el PDF. Lo que se deje vacío sale en el PDF como
@@ -61,14 +61,31 @@ dice "desde $X".
 
 ## Revisiones
 
-**No deja calcular** si a una cuenta le faltan meses o el CU, si falta el Cv, si el Cv no es menor
-que el CU, o si con ese precio el usuario no ahorra.
+**No deja calcular** si a una cuenta le faltan meses o el CU, si falta el Cv o si el Cv no es menor
+que el CU. Mientras tanto, el PDF sale con las cifras en [corchetes].
+
+**No deja generar la oferta** (el botón se apaga) si el precio por kWh de alguna cuenta queda por fuera
+de sus límites:
+
+- **Mínimo:** $641,61/kWh (`PISO_PRECIO`), el mismo para todas las cuentas.
+- **Máximo:** el precio con el que el cliente todavía ahorra el 10 % de lo que paga hoy por kWh
+  (`AHORRO_MINIMO`): precio ≤ CU × (1 + contribución) × 0,90 − Cv. Cambia en cada cuenta, porque el CU
+  sale de su factura. Ejemplo con CU $915 y Cv $130: con contribución, $858,20; sin contribución, $693,50.
+  Como hoy el precio sale de un descuento sobre el CU (0 % o más), con contribución el máximo real es
+  CU − Cv = $785.
+- Si en una cuenta el máximo queda por debajo del mínimo (CU bajo), no hay precio posible y tampoco se genera.
+
+La app muestra el rango permitido de cada cuenta (en pesos y en descuento). **Solo alguien con acceso
+autorizado puede cambiar esos dos límites** en `calculos.py`.
 
 **Avisa** (se puede generar igual), por cuenta: consumo promedio menor a 4.500 kWh/mes (RN-011);
-mes más bajo menor al 60 % del promedio; residencial estrato 1, 2 o 3 (subsidio); precio bajo el
-piso del vehículo ($641,61/kWh); ahorro por kWh menor al 10 %; cuenta con tope de 9,9 %. Y por
-cliente: si la suma de los PDE de sus cuentas da más de 100 % (no cabe en una sola comunidad; el asesor
-decide, por ejemplo, repartir sus cuentas entre dos comunidades). En todos los avisos decide el asesor.
+mes más bajo menor al 60 % del promedio; residencial estrato 1, 2 o 3 (subsidio); cuenta con tope de
+9,9 %. Y por cliente: si la suma de los PDE de sus cuentas da más de 100 % (no cabe en una sola
+comunidad; el asesor decide, por ejemplo, repartir sus cuentas entre dos comunidades). En todos los
+avisos decide el asesor.
+
+**Pendiente (CRM):** antes de generar la oferta en firme se necesitará la aprobación de alguien con
+autorización. Por ahora se genera sin ese paso (está anotado en `app.py`, junto al botón).
 
 ## Nota: valores que el asesor podrá editar
 
