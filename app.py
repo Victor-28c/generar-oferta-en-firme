@@ -13,8 +13,8 @@ Más adelante los datos saldrán de escanear las facturas y del CRM; por ahora s
 escriben a mano.
 
 NOTA: algunos valores de la oferta (por ejemplo el descuento y el precio por kWh)
-los podrá editar el asesor comercial en el CRM antes de enviarla al cliente.
-Eso no se hace en esta app.
+los podrá editar el asesor comercial en el CRM antes de enviarla al cliente, siempre
+entre el precio mínimo y el máximo de calculos.py. Eso no se hace en esta app.
 
 Correr en local:   streamlit run app.py
 """
@@ -24,7 +24,8 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-from calculos import COBERTURA, PDE_MAXIMO, PISO_PRECIO, Cuenta, Entradas, calcular
+from calculos import (AHORRO_MINIMO, COBERTURA, PDE_MAXIMO, PISO_PRECIO, Cuenta, Entradas, bloqueos_de_precio,
+                      calcular)
 from formato import MESES_LARGOS, etiquetas_meses, fecha, fecha_corta, num, pesos, porc
 from pdf_oferta import generar_pdf
 
@@ -183,7 +184,10 @@ with st.sidebar:
     st.button("Limpiar todo", on_click=limpiar)
     st.caption("Lo que dejes vacío sale en el PDF como [corchete] verde, para que se note qué falta.")
     st.caption(f"Parámetros fijos: energía asignada = {porc(COBERTURA, 0)} del mes más bajo de cada cuenta · "
-               f"PDE máximo por cuenta {porc(PDE_MAXIMO)} · piso del precio {pesos(PISO_PRECIO, 2)}/kWh.")
+               f"PDE máximo por cuenta {porc(PDE_MAXIMO)}.")
+    st.caption(f"Precio por kWh de la comunidad: mínimo {pesos(PISO_PRECIO, 2)}; máximo, el que deja al cliente un "
+               f"ahorro de al menos {porc(AHORRO_MINIMO, 0)} (cambia según el CU de cada cuenta). Por fuera de ese "
+               "rango no se puede generar la oferta. Solo alguien con acceso autorizado cambia esos límites.")
     st.caption("Algunos valores (descuento, precio por kWh) los podrá editar el asesor en el CRM antes de enviar la oferta.")
 
 st.title("Generador de la oferta en firme")
@@ -311,7 +315,8 @@ with t5:
     with a:
         numero("Cv, costo de comercialización ($/kWh)", "cv", step=1.0, format="%.2f")
     # PRECIO POR kWh: sale del descuento sobre el CU de cada cuenta. A futuro, este valor
-    # lo puede ajustar el asesor en el CRM antes de enviar la oferta.
+    # lo puede ajustar el asesor en el CRM antes de enviar la oferta, pero solo entre el precio
+    # mínimo y el máximo (PISO_PRECIO y AHORRO_MINIMO en calculos.py). Por fuera, no se genera la oferta.
     b.number_input("Descuento sobre el CU (%) — lo elige el asesor, igual para todas las cuentas",
                    min_value=0.0, max_value=99.0, step=0.5, key="descuento")
     with c:
@@ -398,6 +403,8 @@ else:
     if n == 1:
         rc = r.cuentas[0]
         m[2].metric("Ahorro por kWh", pesos(rc.ahorro_kwh, 2), f"{porc(rc.ahorro_pct_kwh)} de lo que paga hoy")
+        st.caption(f"Precio permitido para esta cuenta: entre {pesos(rc.precio_minimo, 2)} y "
+                   f"{pesos(rc.precio_maximo, 2)} por kWh.")
     if n > 1:
         st.dataframe(pd.DataFrame([{
             "Cuenta": x.etiqueta,
@@ -405,6 +412,7 @@ else:
             "Energía asignada": num(x.energia_garantizada) + (" *" if x.con_tope else ""),
             "PDE": porc(x.pde, 2) if x.pde is not None else "—",
             "Precio/kWh": pesos(x.precio_ce, 2),
+            "Precio permitido": f"{pesos(x.precio_minimo, 2)} a {pesos(x.precio_maximo, 2)}",
             "Ahorro/kWh": pesos(x.ahorro_kwh, 2),
             "Ahorro/mes": pesos(x.ahorro_mes),
             "Ahorro/año": pesos(x.ahorro_anio),
@@ -425,7 +433,7 @@ else:
             st.markdown(f"""
 1. **Mes más bajo:** {x.mes_bajo_etiqueta} con **{num(x.mes_bajo)} kWh**. Promedio: {num(x.promedio)} kWh/mes.
 2. **Energía asignada:** {num(x.mes_bajo)} × {porc(COBERTURA, 0)} = **{num(x.energia_80)} kWh/mes**.{tope}
-3. **Precio de la comunidad:** CU {pesos(cu, 2)} × (1 − {porc(entradas.descuento)}) − Cv {pesos(entradas.cv, 2)} = **{pesos(x.precio_ce, 2)}/kWh**.
+3. **Precio de la comunidad:** CU {pesos(cu, 2)} × (1 − {porc(entradas.descuento)}) − Cv {pesos(entradas.cv, 2)} = **{pesos(x.precio_ce, 2)}/kWh**. Permitido: mínimo {pesos(x.precio_minimo, 2)}; máximo {pesos(x.paga_hoy_kwh, 2)} × (1 − {porc(AHORRO_MINIMO, 0)}) − Cv {pesos(entradas.cv, 2)} = {pesos(x.precio_maximo, 2)}.
 4. **Total por kWh de la comunidad:** {pesos(x.precio_ce, 2)} + Cv {pesos(entradas.cv, 2)} = **{pesos(x.total_kwh, 2)}**.
 5. **Lo que paga hoy por kWh:** CU {pesos(cu, 2)} × (1 + contribución {porc(x.contribucion, 0)}) = **{pesos(x.paga_hoy_kwh, 2)}**.
 6. **Ahorro por kWh:** {pesos(x.paga_hoy_kwh, 2)} − {pesos(x.total_kwh, 2)} = **{pesos(x.ahorro_kwh, 2)}** (= CU × (contribución + descuento)).
@@ -448,7 +456,16 @@ datos.update({
     "cuentas": cuentas_pdf,
 })
 
-if st.button("Generar oferta en PDF", type="primary"):
+# Si el precio de alguna cuenta está por fuera del mínimo o el máximo, no se deja generar la oferta.
+precio_fuera = bloqueos_de_precio(entradas)
+if precio_fuera:
+    ss.pop("pdf", None)   # que no quede para descargar un PDF generado antes con otro precio
+    st.error("No se puede generar la oferta: el precio por kWh está por fuera del rango permitido. "
+             "Ajusta el descuento (el detalle está arriba, en los cálculos).")
+
+# PENDIENTE (CRM): antes de generar la oferta en firme se necesita la aceptación (aprobación) de alguien
+# con autorización. Por ahora la oferta se genera normal, sin esa aprobación; agregar ese paso al pasarla al CRM.
+if st.button("Generar oferta en PDF", type="primary", disabled=bool(precio_fuera)):
     ss["pdf"] = generar_pdf(datos, None if bloqueos else r)
 
 if ss.get("pdf"):
