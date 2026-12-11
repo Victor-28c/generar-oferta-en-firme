@@ -1,4 +1,4 @@
- # Generador de la oferta en firme
+# Generador de la oferta en firme
 
 App de Streamlit que pide a mano los datos de la oferta en firme, muestra los cálculos y
 las alertas, y con un botón genera el PDF. Lo que se deje vacío sale en el PDF como
@@ -25,10 +25,29 @@ Es una sola oferta que cambia según tres cosas:
   ingreso y obra o instalación en el predio.
 - Sección 6 explica el **NIU** (y muestra el del cliente) y el **medidor**: tiene que cumplir los requisitos de
   medición de la norma (Res. CREG 101 072 Art. 8 lit. g → Res. CREG 174 Art. 19 lit. b → Código de Medida). Para una
-  cuenta que solo consume son los requisitos mínimos de la Res. CREG 038 de 2014; si su medidor no los cumple, se
-  cambia. Quién lo paga queda en [corchete] hasta que se defina.
+  cuenta que solo consume son los requisitos mínimos de la Res. CREG 038 de 2014; si su medidor no los cumple, lo
+  cambiamos nosotros sin costo (v6).
 - Sección 7: si la planta se atrasa, el cliente puede **esperar hasta 3 meses** con las mismas condiciones o
   **desistir sin costo**.
+
+## Política comercial fija en la oferta (v6, 11-dic-2026)
+
+Ya no se escriben en la app; están arriba en `pdf_oferta.py` y solo se cambian ahí:
+
+- **Permanencia y salida:** se puede retirar cuando quiera, avisando con 3 meses de anticipación; mientras se
+  completa el trámite sigue en la comunidad y paga su energía (términos y condiciones del ACE, cl. 8; Res.
+  CREG 101 072, Art. 10 parágrafo y Art. 11 num. 2). La oferta no menciona el ACE.
+- **Medidor:** si no cumple la norma, lo cambiamos nosotros sin costo para el cliente.
+- **Compensación:** no se menciona.
+- **Comercializador:** "tu cuenta tiene el mismo comercializador de la comunidad; no tienes que cambiarte"
+  (no se envían ofertas a clientes con otro comercializador).
+- **Canales para aceptar:** salen por defecto el WhatsApp 301 982 9141 y el correo colombia@wepower.com.co
+  (se pueden cambiar en la pestaña 6).
+- **Comunidad sin conformar:** casilla en la pestaña 4. Sin marcar, la sección 2 solo dice quién hace la oferta
+  y "Estamos conformando tu comunidad energética. Cuando termine este proceso, te compartiremos sus datos." El
+  nombre sale como "We Club" si no se escribe otro.
+- **Fecha de inicio:** opcional; si se deja vacía dice "desde el primer mes en que opere la comunidad".
+- **Código SIC:** si no se escribe, esa fila no sale.
 
 ## Diseño del PDF (v4, tomado del Figma "Design-WEWIN")
 
@@ -124,7 +143,7 @@ En la barra de la izquierda están los ejemplos: **una cuenta** y **empresa con 
 
 - **Contribución:** hoy se escoge a mano por cuenta; se llenará al escanear la factura.
 - **Consumo de 12 meses y CU:** hoy se escriben a mano; saldrán de la factura y del portal del operador.
-- **Fin del arriendo:** falta definir qué pasa con la cuenta si el arriendo termina antes (sale en [corchete]).
-- **Compensación** si un mes recibe menos energía de la asignada por causas de la comunidad: por definir.
-- **Quién paga el medidor** si hay que cambiarlo: por definir.
-- **Quién hace la oferta** (razón social y NIT de WE POWER o del vehículo): se escribe en la pestaña Comunidad.
+- **Datos fijos que faltan** (en `pdf_oferta.py`, arriba): `OFERENTE` (razón social y NIT de quien hace la
+  oferta) y `ENLACE_DATOS` (política de tratamiento de datos). Mientras estén vacíos salen en [corchete].
+- **Fin del arriendo:** por ahora dice que puede retirar esa cuenta avisando con 3 meses de anticipación
+  (`FIN_ARRIENDO`); falta confirmarlo.
