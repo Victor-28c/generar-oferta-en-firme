@@ -46,6 +46,25 @@ SIN_COSTO = [
 MESES_ESPERA = 3   # si la planta se atrasa, el usuario puede esperar hasta estos meses o desistir sin costo
 
 # =========================================================
+# POLÍTICA COMERCIAL (decisiones de WE POWER). Se cambian aquí, no en la app.
+# =========================================================
+AVISO_RETIRO_MESES = 3     # el usuario se retira cuando quiera, avisando con esta anticipación (términos del ACE, cl. 8)
+PERMANENCIA = f"puedes retirarte cuando quieras, avisándonos con {AVISO_RETIRO_MESES} meses de anticipación"
+RETIRO = "Mientras se completa el trámite, sigues en la comunidad y pagas tu energía como siempre"
+MEDIDOR = "lo cambiamos nosotros, sin costo para ti"
+FIN_ARRIENDO = (f"puedes retirar esa cuenta de la comunidad, avisándonos con {AVISO_RETIRO_MESES} meses "
+                "de anticipación")  # PENDIENTE: confirmar
+CANAL_WHATSAPP = "301 982 9141"   # WhatsApp para aceptar o rechazar (número de Walter)
+CANAL_CORREO = MARCA_CORREO  # colombia@wepower.com.co
+OFERENTE = ""              # PENDIENTE: razón social y NIT de quien hace la oferta (WE POWER o el vehículo)
+ENLACE_DATOS = ""          # PENDIENTE: enlace a la política de tratamiento de datos personales de WE POWER
+
+# Si la comunidad todavía no está conformada (no hay planta, representante ni registro):
+NOMBRE_SIN_CONFORMAR = "We Club"
+TEXTO_EN_CONFORMACION = ("Estamos conformando tu comunidad energética. Cuando termine este proceso, "
+                         "te compartiremos sus datos.")
+
+# =========================================================
 # COLORES (los del Figma)
 # =========================================================
 
@@ -927,6 +946,15 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
     La oferta cambia según: persona natural o empresa; una cuenta o varias;
     y si cada cuenta es propia o arrendada."""
     buf = BytesIO()
+    d = dict(d)
+    conformada = d.get("comunidad_conformada", True)
+    if not conformada and not (d.get("comunidad") or "").strip():
+        d["comunidad"] = NOMBRE_SIN_CONFORMAR
+    # Datos fijos de la empresa: si en la app quedan vacíos, se usan los de arriba.
+    for clave, por_defecto in (("whatsapp", CANAL_WHATSAPP), ("correo_ce", CANAL_CORREO),
+                               ("oferente", OFERENTE), ("enlace_datos", ENLACE_DATOS)):
+        if not (d.get(clave) or "").strip():
+            d[clave] = por_defecto
     cuentas = d.get("cuentas") or [{}]
     n = len(cuentas)
     varias = n > 1
@@ -1016,7 +1044,7 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
         arrendatario = c0.get("relacion") == "Arrendatario"
         filas_datos = persona + [
             ("NIU (cuenta en tu factura)", v(c0.get("niu"), "NIU")),
-            ("Frontera comercial (código SIC, si aplica)", v(c0.get("sic"), "Código SIC")),
+        ] + ([("Frontera comercial (código SIC)", v(c0.get("sic"), "Código SIC"))] if (c0.get("sic") or "").strip() else []) + [
             ("Dirección del predio", v(c0.get("direccion"), "Dirección, municipio, departamento")),
             ("Tipo de usuario", v(_tipo_txt(c0), "Residencial / Comercial / Industrial / Oficial")),
             ("¿Pagas contribución de solidaridad?", v(_contrib_txt(c0), "Sí, 20 % / No")),
@@ -1051,21 +1079,35 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
         s.append(CondPageBreak(190))
     s.append(Titulo(2, "Datos de la comunidad"))
     s.append(Spacer(1, 8))
-    planta = (f'{v(d.get("tipo_planta"), "Solar fotovoltaica")} · {vn(d.get("kwp"), "___", num, 0)} kWp · '
-              f'{v(d.get("ubicacion_planta"), "Ubicación")}')
-    s.append(Caja([
-        cabeza_tarjeta("sol", f"Comunidad Energética {comunidad}", Chip("Autogeneración colectiva", tam=8)),
-        Spacer(1, 12),
-        Campos([
-            ("Quién hace esta oferta", v(d.get("oferente"), "Razón social y NIT")),
-            ("Representante de la comunidad", v(d.get("representante"), "Nombre y documento")),
-            ("Registro ante el Ministerio de Minas y Energía", v(d.get("registro_mme"), "Número de registro / en trámite")),
-            ("Contacto del representante", f'{v(d.get("tel_rep"), "Teléfono")} · {v(d.get("correo_rep"), "Correo")}'),
-            ("Planta", planta),
-            ("Comercializador de la comunidad", v(d.get("comercializador_ce"), "Nombre del comercializador")),
-            ("Entrada en operación estimada", v(d.get("entrada_operacion"), "DD/MM/AAAA")),
-        ]),
-    ], pad=(16, 18, 16, 18)))
+    oferente = v(d.get("oferente"), "Razón social y NIT")
+    if conformada:
+        planta = (f'{v(d.get("tipo_planta"), "Solar fotovoltaica")} · {vn(d.get("kwp"), "___", num, 0)} kWp · '
+                  f'{v(d.get("ubicacion_planta"), "Ubicación")}')
+        s.append(Caja([
+            cabeza_tarjeta("sol", f"Comunidad Energética {comunidad}", Chip("Autogeneración colectiva", tam=8)),
+            Spacer(1, 12),
+            Campos([
+                ("Quién hace esta oferta", oferente),
+                ("Representante de la comunidad", v(d.get("representante"), "Nombre y documento")),
+                ("Registro ante el Ministerio de Minas y Energía", v(d.get("registro_mme"), "Número de registro / en trámite")),
+                ("Contacto del representante", f'{v(d.get("tel_rep"), "Teléfono")} · {v(d.get("correo_rep"), "Correo")}'),
+                ("Planta", planta),
+                ("Comercializador de la comunidad", v(d.get("comercializador_ce") or d.get("comercializador"),
+                                                      "Nombre del comercializador")),
+                ("Entrada en operación estimada", v(d.get("entrada_operacion"), "DD/MM/AAAA")),
+            ]),
+        ], pad=(16, 18, 16, 18)))
+    else:
+        # La comunidad todavía no existe: se dice quién hace la oferta y que sus datos llegan después.
+        s.append(Caja([
+            cabeza_tarjeta("sol", f"Comunidad Energética {comunidad}", Chip("En conformación", tam=8)),
+            Spacer(1, 12),
+            Campos([("Quién hace esta oferta", oferente),
+                    ("Tipo de comunidad", "Autogeneración colectiva con energía solar")]),
+            Spacer(1, 12),
+            Caja([P(escape(TEXTO_EN_CONFORMACION), estilo("conf", fontSize=9.2, leading=13.8, textColor=NOCHE))],
+                 fondo=SALVIA, borde=None, radio=10, pad=(11, 14, 11, 14)),
+        ], pad=(16, 18, 16, 18)))
 
     # ================= 3. Consumo =================
     s.append(salto(260))
@@ -1125,7 +1167,6 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
     s.append(Titulo(4, "La energía que te asignamos"))
     s.append(Spacer(1, 8))
     energia_txt = vn(r and r.energia_garantizada, "___")
-    compensacion = v(d.get("compensacion"), "mecanismo de compensación por definir")
     s_grande = estilo("eg", fontName=FS, fontSize=15, leading=19, textColor=NOCHE)
     if varias:
         cabeza = [
@@ -1162,7 +1203,6 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
             "en los meses de más sol pueden ser más y en los de menos sol, menos.",
             "Aplica siempre que la planta pueda entregar su energía a la red. No aplica ante fallas de la red del "
             "operador, fuerza mayor o cambios en la regulación.",
-            f"Si algún mes recibes menos energía de la asignada por causas a cargo de la comunidad: {compensacion}.",
         ], tipo="check", color=VERDE, s=S_BODY, sep=5),
     ], pad=(16, 18, 16, 18)))
     s.append(Spacer(1, 12))
@@ -1325,11 +1365,12 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
         ("Que todas tus cuentas estén en el mismo mercado de comercialización y conectadas" if varias
          else "Que tu predio esté en el mismo mercado de comercialización y conectado")
         + f' a la misma red de distribución que la planta ({v(d.get("operador"), "operador de red")}).',
-        ("Que tus cuentas queden" if varias else "Que tu cuenta quede")
-        + f' con el comercializador de la comunidad ({v(d.get("comercializador_ce"), "nombre")}). '
-          f'Si hoy tienes otro, {v(d.get("cambio_comercializador"), "te acompañamos en el cambio")}.',
+        ("Que tus cuentas tengan" if varias else "Que tu cuenta tenga")
+        + f' el mismo comercializador de la comunidad: '
+          f'{v(d.get("comercializador_ce") or d.get("comercializador"), "Comercializador")}. '
+          f'No tienes que cambiarte de comercializador.',
         "Que tu medidor cumpla los requisitos de medición de la norma (Código de Medida, Res. CREG 038 de 2014). "
-        f'Si no los cumple, se cambia. Quién paga el cambio: {v(d.get("costo_medidor"), "WE POWER, sin costo para ti / tú")}.',
+        f"Si no los cumple, {MEDIDOR}.",
         "Autorizar que la comunidad y el comercializador usen tu información de consumo para la liquidación.",
         f"<b>Documentos:</b> {docs}.",
     ]
@@ -1356,16 +1397,14 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
         f'{v(d.get("fecha_limite_inicio"), "DD/MM/AAAA")}, puedes elegir: esperar hasta {MESES_ESPERA} meses más '
         f'con las mismas condiciones, o desistir sin ningún costo. Si pasado ese tiempo aún no empieza, también '
         f'puedes desistir sin costo.',
-        f'<b>Permanencia y salida:</b> {v(d.get("permanencia"), "Sin permanencia mínima / permanencia de __ meses")}. '
-        f'{v(d.get("retiro"), "Cómo puede retirarse el usuario")}.'
+        f"<b>Permanencia y salida:</b> {PERMANENCIA[0].upper() + PERMANENCIA[1:]}. {RETIRO}."
         + (" Aplica a cada cuenta: puedes retirar una o varias." if varias else ""),
     ]
     if empresa:
         condiciones.append("<b>Quién acepta:</b> quien acepta en nombre de la empresa declara que tiene facultades "
                            "para hacerlo, según el certificado de Cámara de Comercio.")
     if arrendadas:
-        condiciones.append(f'<b>Si tu arriendo termina antes:</b> '
-                           f'{v(d.get("fin_arriendo_condicion"), "qué pasa con la cuenta si el arriendo termina antes")}.')
+        condiciones.append(f"<b>Si tu arriendo termina antes:</b> {FIN_ARRIENDO}.")
     condiciones += [
         "<b>Marco normativo:</b> la comunidad se rige por el Decreto 2236 de 2023, las Resoluciones CREG 174 de "
         "2021 y 101 072 de 2025, y las normas que las modifiquen. Conservas tus derechos como usuario de "
@@ -1392,8 +1431,10 @@ def generar_pdf(d: dict, r: Resultados | None) -> bytes:
         ("PASO 3", "TÚ FIRMAS", "Firma", "Firmas los documentos del camino que elegiste."),
         ("PASO 4", "LO HACEMOS NOSOTROS", "Registro",
          "Registramos " + ("tus cuentas" if varias else "tu cuenta") + " en la comunidad e informamos a tu comercializador."),
-        ("PASO 5", f'DESDE EL {plano(d.get("fecha_inicio"), "DD/MM/AAAA")}', "Empiezas",
-         f'Recibes tu energía desde el {v(d.get("fecha_inicio"), "DD/MM/AAAA", True)}.'),
+        ("PASO 5", f'DESDE EL {d["fecha_inicio"]}' if (d.get("fecha_inicio") or "").strip() else "AL ARRANCAR LA PLANTA",
+         "Empiezas",
+         f'Recibes tu energía desde el {escape(d["fecha_inicio"])}.' if (d.get("fecha_inicio") or "").strip()
+         else "Recibes tu energía desde el primer mes en que opere la comunidad."),
     ]
     for i, (paso, cuando, titulo, texto) in enumerate(pasos):
         ultimo = i == len(pasos) - 1
